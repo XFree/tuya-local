@@ -1,0 +1,231 @@
+name: Quad relay with inching
+entities:
+  - entity: switch
+    translation_key: switch_x
+    translation_placeholders:
+      x: "1"
+    dps:
+      - id: 1
+        type: boolean
+        name: switch
+      - id: 48
+        type: string
+        name: interlock
+        optional: true
+  - entity: switch
+    translation_key: switch_x
+    translation_placeholders:
+      x: "2"
+    dps:
+      - id: 2
+        type: boolean
+        name: switch
+  - entity: switch
+    translation_key: switch_x
+    translation_placeholders:
+      x: "3"
+    dps:
+      - id: 3
+        type: boolean
+        name: switch
+  - entity: switch
+    translation_key: switch_x
+    translation_placeholders:
+      x: "4"
+    dps:
+      - id: 4
+        type: boolean
+        name: switch
+  - entity: time
+    category: config
+    translation_key: timer_x
+    translation_placeholders:
+      x: "1"
+    dps:
+      - id: 9
+        type: integer
+        name: second
+        range:
+          min: 0
+          max: 86399
+      - id: 42
+        type: string
+        optional: true
+        name: random_timer
+      - id: 43
+        type: string
+        optional: true
+        name: cycle_timer
+  - entity: time
+    category: config
+    translation_key: timer_x
+    translation_placeholders:
+      x: "2"
+    dps:
+      - id: 10
+        type: integer
+        name: second
+        range:
+          min: 0
+          max: 86399
+  - entity: time
+    category: config
+    translation_key: timer_x
+    translation_placeholders:
+      x: "3"
+    dps:
+      - id: 11
+        type: integer
+        name: second
+        range:
+          min: 0
+          max: 86399
+  - entity: time
+    category: config
+    translation_key: timer_x
+    translation_placeholders:
+      x: "4"
+    dps:
+      - id: 12
+        type: integer
+        name: second
+        range:
+          min: 0
+          max: 86399
+  - entity: select
+    translation_key: initial_state
+    category: config
+    dps:
+      - id: 38
+        type: string
+        name: option
+        mapping:
+          - dps_val: "off"
+            value: "off"
+          - dps_val: "on"
+            value: "on"
+          - dps_val: memory
+            value: memory
+  - entity: select
+    name: Switch type
+    icon: "mdi:toggle-switch"
+    category: config
+    dps:
+      - id: 47
+        type: string
+        name: option
+        mapping:
+          - dps_val: flip
+            value: Flip
+          - dps_val: sync
+            value: Synchronised
+          - dps_val: button
+            value: Button
+  - entity: switch
+    name: Inching 1
+    category: config
+    icon: "mdi:reload"
+    dps:
+      - id: 44
+        type: base64
+        name: switch
+        mask: "010000000000000000000000"
+        mapping:
+          - dps_val: 0
+            value: false
+          - dps_val: 1
+            value: true
+  - entity: number
+    name: Inching duration 1
+    category: config
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 44
+        type: base64
+        name: value
+        mask: "00FFFF000000000000000000"
+        unit: s
+        range:
+          min: 1
+          max: 3600
+  - entity: switch
+    name: Inching 2
+    category: config
+    icon: "mdi:reload"
+    dps:
+      - id: 44
+        type: base64
+        name: switch
+        mask: "000000010000000000000000"
+        mapping:
+          - dps_val: 0
+            value: false
+          - dps_val: 1
+            value: true
+  - entity: number
+    name: Inching duration 2
+    category: config
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 44
+        type: base64
+        name: value
+        mask: "00000000FFFF000000000000"
+        unit: s
+        range:
+          min: 1
+          max: 3600
+  - entity: switch
+    name: Inching 3
+    category: config
+    icon: "mdi:reload"
+    dps:
+      - id: 44
+        type: base64
+        name: switch
+        mask: "000000000000010000000000"
+        mapping:
+          - dps_val: 0
+            value: false
+          - dps_val: 1
+            value: true
+  - entity: number
+    name: Inching duration 3
+    category: config
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 44
+        type: base64
+        name: value
+        mask: "00000000000000FFFF000000"
+        unit: s
+        range:
+          min: 1
+          max: 3600
+  - entity: switch
+    name: Inching 4
+    category: config
+    icon: "mdi:reload"
+    dps:
+      - id: 44
+        type: base64
+        name: switch
+        mask: "000000000000000000010000"
+        mapping:
+          - dps_val: 0
+            value: false
+          - dps_val: 1
+            value: true
+  - entity: number
+    name: Inching duration 4
+    category: config
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 44
+        type: base64
+        name: value
+        mask: "00000000000000000000FFFF"
+        unit: s
+        range:
+          min: 1
+          max: 3600
