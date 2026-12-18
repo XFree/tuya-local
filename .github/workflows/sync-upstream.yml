@@ -1,0 +1,136 @@
+name: Sync Upstream & Release BlueHome Fork
+
+on:
+  schedule:
+    # Ежедневно в 04:30 UTC (07:30 МСК)
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: "Создать новый релиз bluehome даже если upstream не обновился"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout bluehome branch
+        uses: actions/checkout@v4
+        with:
+          ref: bluehome
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream make-all/tuya-local
+        run: |
+          git remote add upstream https://github.com/make-all/tuya-local.git || true
+          git fetch upstream --tags
+
+      - name: Determine latest upstream stable release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(gh api repos/make-all/tuya-local/releases/latest --jq .tag_name)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Latest upstream stable release: $TAG"
+
+      - name: Merge upstream tag into bluehome if needed
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          if git merge-base --is-ancestor "refs/tags/${UPSTREAM_TAG}" HEAD; then
+            echo "Upstream tag ${UPSTREAM_TAG} is already merged into bluehome."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Merging upstream tag ${UPSTREAM_TAG} into bluehome..."
+            if git merge --no-edit "refs/tags/${UPSTREAM_TAG}"; then
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+            else
+              CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+              git merge --abort || true
+              gh issue create \
+                --title "Sync conflict with upstream ${UPSTREAM_TAG}" \
+                --body "Автоматическое слияние релиза \`make-all/tuya-local@${UPSTREAM_TAG}\` в ветку \`bluehome\` завершилось конфликтом.\n\nКонфликтные файлы:\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nВыполните ручной merge локально и запушьте в \`bluehome\`." \
+                || true
+              exit 1
+            fi
+          fi
+
+      - name: Validate custom YAML device profiles
+        if: steps.merge.outputs.merged == 'true' || inputs.force_release == true
+        run: |
+          python3 - << 'PY'
+          import yaml, glob
+          custom = [
+              "custom_components/tuya_local/devices/thermex_tesla_boiler.yaml",
+              "custom_components/tuya_local/devices/kogan_kasmcdsktla_kettle.yaml",
+              "custom_components/tuya_local/devices/svensson_smart06c_kettle.yaml",
+              "custom_components/tuya_local/devices/quad_relay_inching.yaml",
+              "custom_components/tuya_local/devices/smartlife_hftjxdbk91wwjnlt_camera.yaml",
+              "custom_components/tuya_local/devices/moes_quad_switch.yaml",
+          ]
+          for path in custom:
+              data = yaml.safe_load(open(path, encoding="utf-8"))
+              assert isinstance(data, dict) and "entities" in data, f"Invalid profile: {path}"
+              print(f"OK: {path}")
+          PY
+
+      - name: Compute next release version and publish
+        if: steps.merge.outputs.merged == 'true' || inputs.force_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          # Ищем максимальный суффикс .N для текущего UPSTREAM_TAG (формат YYYY.MM.P.N для HACS)
+          LAST_N=$(git tag -l "${UPSTREAM_TAG}.*" | awk -F. '{print $NF}' | sort -n | tail -n1)
+          if [ -z "$LAST_N" ]; then
+            NEXT_N=1
+          else
+            NEXT_N=$((LAST_N + 1))
+          fi
+          NEW_VERSION="${UPSTREAM_TAG}.${NEXT_N}"
+          echo "Publishing BlueHome release: ${NEW_VERSION}"
+
+          python3 - << PY
+          import json
+          p = "custom_components/tuya_local/manifest.json"
+          data = json.load(open(p, encoding="utf-8"))
+          data["version"] = "${NEW_VERSION}"
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=4, ensure_ascii=False)
+              f.write("\n")
+          PY
+
+          git add custom_components/tuya_local/manifest.json
+          git commit -m "chore(release): ${NEW_VERSION} (upstream ${UPSTREAM_TAG}) [skip ci]"
+          git tag -a "${NEW_VERSION}" -m "BlueHome release ${NEW_VERSION} based on upstream ${UPSTREAM_TAG}"
+          git push origin bluehome
+          git push origin "${NEW_VERSION}"
+
+          gh release create "${NEW_VERSION}" \
+            --target bluehome \
+            --title "${NEW_VERSION} (upstream ${UPSTREAM_TAG} + BlueHome)" \
+            --notes "Автоматическая сборка форка BlueHome на базе стабильного релиза [make-all/tuya-local@${UPSTREAM_TAG}](https://github.com/make-all/tuya-local/releases/tag/${UPSTREAM_TAG}).
+
+### Включённые патчи BlueHome
+- \`thermex_tesla_boiler.yaml\` — электрокотёл Thermex Tesla 6–12 кВт (\`g4x9mkw0hyjqcff4\`)
+- \`kogan_kasmcdsktla_kettle.yaml\` — фикс уставки температуры (\`temperature\`)
+- \`svensson_smart06c_kettle.yaml\` — поддержка чайника Sibling (\`v3iccjh5imuaab9l\`)
+- \`quad_relay_inching.yaml\` — 4-канальное реле с по-канальным Inching (DP 44)
+- \`moes_quad_switch.yaml\` — по-канальный Inching (DP 44) для Moes/Avatto
+- \`smartlife_hftjxdbk91wwjnlt_camera.yaml\` — камера-прожектор SmartLife/Tuya (\`hftjxdbk91wwjnlt\`)
+- \`helpers/device_config.py\` — безопасный fallback \`decoded_value = 0\` при битовой маске на неизвестном текущем значении"
