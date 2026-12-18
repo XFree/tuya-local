@@ -64,7 +64,7 @@ jobs:
               git merge --abort || true
               gh issue create \
                 --title "Sync conflict with upstream ${UPSTREAM_TAG}" \
-                --body "Автоматическое слияние релиза \`make-all/tuya-local@${UPSTREAM_TAG}\` в ветку \`bluehome\` завершилось конфликтом.\n\nКонфликтные файлы:\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nВыполните ручной merge локально и запушьте в \`bluehome\`." \
+                --body "Автоматическое слияние релиза \`make-all/tuya-local@${UPSTREAM_TAG}\` в ветку \`bluehome\` завершилось конфликтом. Конфликтные файлы: ${CONFLICTS}" \
                 || true
               exit 1
             fi
@@ -73,8 +73,8 @@ jobs:
       - name: Validate custom YAML device profiles
         if: steps.merge.outputs.merged == 'true' || inputs.force_release == true
         run: |
-          python3 - << 'PY'
-          import yaml, glob
+          python3 -c '
+          import yaml
           custom = [
               "custom_components/tuya_local/devices/thermex_tesla_boiler.yaml",
               "custom_components/tuya_local/devices/kogan_kasmcdsktla_kettle.yaml",
@@ -87,7 +87,7 @@ jobs:
               data = yaml.safe_load(open(path, encoding="utf-8"))
               assert isinstance(data, dict) and "entities" in data, f"Invalid profile: {path}"
               print(f"OK: {path}")
-          PY
+          '
 
       - name: Compute next release version and publish
         if: steps.merge.outputs.merged == 'true' || inputs.force_release == true
@@ -95,7 +95,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
         run: |
-          # Ищем максимальный суффикс .N для текущего UPSTREAM_TAG (формат YYYY.MM.P.N для HACS)
           LAST_N=$(git tag -l "${UPSTREAM_TAG}.*" | awk -F. '{print $NF}' | sort -n | tail -n1)
           if [ -z "$LAST_N" ]; then
             NEXT_N=1
@@ -105,15 +104,31 @@ jobs:
           NEW_VERSION="${UPSTREAM_TAG}.${NEXT_N}"
           echo "Publishing BlueHome release: ${NEW_VERSION}"
 
-          python3 - << PY
+          python3 -c "
           import json
-          p = "custom_components/tuya_local/manifest.json"
-          data = json.load(open(p, encoding="utf-8"))
-          data["version"] = "${NEW_VERSION}"
-          with open(p, "w", encoding="utf-8") as f:
+          p = 'custom_components/tuya_local/manifest.json'
+          data = json.load(open(p, encoding='utf-8'))
+          data['version'] = '${NEW_VERSION}'
+          with open(p, 'w', encoding='utf-8') as f:
               json.dump(data, f, indent=4, ensure_ascii=False)
-              f.write("\n")
-          PY
+              f.write('\n')
+          "
+
+          python3 -c "
+          notes = '''Автоматическая сборка форка BlueHome на базе стабильного релиза [make-all/tuya-local@${UPSTREAM_TAG}](https://github.com/make-all/tuya-local/releases/tag/${UPSTREAM_TAG}).
+
+          ### Включённые патчи BlueHome
+          - \`thermex_tesla_boiler.yaml\` — электрокотёл Thermex Tesla 6–12 кВт (\`g4x9mkw0hyjqcff4\`, включая Child lock DP 16)
+          - \`kogan_kasmcdsktla_kettle.yaml\` — фикс уставки температуры (\`temperature\`)
+          - \`svensson_smart06c_kettle.yaml\` — поддержка чайника Sibling (\`v3iccjh5imuaab9l\`)
+          - \`quad_relay_inching.yaml\` — 4-канальное реле с по-канальным Inching (DP 44)
+          - \`moes_quad_switch.yaml\` — по-канальный Inching (DP 44) для Moes/Avatto
+          - \`smartlife_hftjxdbk91wwjnlt_camera.yaml\` — камера-прожектор SmartLife/Tuya (\`hftjxdbk91wwjnlt\`)
+          - \`helpers/device_config.py\` — безопасный fallback \`decoded_value = 0\` при битовой маске на неизвестном текущем значении
+          '''
+          import textwrap
+          open('/tmp/release_notes.md', 'w', encoding='utf-8').write(textwrap.dedent(notes))
+          "
 
           git add custom_components/tuya_local/manifest.json
           git commit -m "chore(release): ${NEW_VERSION} (upstream ${UPSTREAM_TAG}) [skip ci]"
@@ -124,13 +139,4 @@ jobs:
           gh release create "${NEW_VERSION}" \
             --target bluehome \
             --title "${NEW_VERSION} (upstream ${UPSTREAM_TAG} + BlueHome)" \
-            --notes "Автоматическая сборка форка BlueHome на базе стабильного релиза [make-all/tuya-local@${UPSTREAM_TAG}](https://github.com/make-all/tuya-local/releases/tag/${UPSTREAM_TAG}).
-
-### Включённые патчи BlueHome
-- \`thermex_tesla_boiler.yaml\` — электрокотёл Thermex Tesla 6–12 кВт (\`g4x9mkw0hyjqcff4\`)
-- \`kogan_kasmcdsktla_kettle.yaml\` — фикс уставки температуры (\`temperature\`)
-- \`svensson_smart06c_kettle.yaml\` — поддержка чайника Sibling (\`v3iccjh5imuaab9l\`)
-- \`quad_relay_inching.yaml\` — 4-канальное реле с по-канальным Inching (DP 44)
-- \`moes_quad_switch.yaml\` — по-канальный Inching (DP 44) для Moes/Avatto
-- \`smartlife_hftjxdbk91wwjnlt_camera.yaml\` — камера-прожектор SmartLife/Tuya (\`hftjxdbk91wwjnlt\`)
-- \`helpers/device_config.py\` — безопасный fallback \`decoded_value = 0\` при битовой маске на неизвестном текущем значении"
+            --notes-file /tmp/release_notes.md
