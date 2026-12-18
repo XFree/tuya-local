@@ -63,6 +63,7 @@ jobs:
               CONFLICTS=$(git diff --name-only --diff-filter=U || true)
               git merge --abort || true
               gh issue create \
+                --repo "${{ github.repository }}" \
                 --title "Sync conflict with upstream ${UPSTREAM_TAG}" \
                 --body "Автоматическое слияние релиза \`make-all/tuya-local@${UPSTREAM_TAG}\` в ветку \`bluehome\` завершилось конфликтом. Конфликтные файлы: ${CONFLICTS}" \
                 || true
@@ -137,6 +138,7 @@ jobs:
           git push origin "${NEW_VERSION}"
 
           gh release create "${NEW_VERSION}" \
+            --repo "${{ github.repository }}" \
             --target bluehome \
             --title "${NEW_VERSION} (upstream ${UPSTREAM_TAG} + BlueHome)" \
             --notes-file /tmp/release_notes.md
