@@ -112,3 +112,11 @@ entities:
             value: false
           - value: true
 
+  - entity: switch
+    name: Child lock
+    icon: "mdi:account-lock"
+    category: config
+    dps:
+      - id: 16
+        name: switch
+        type: boolean
